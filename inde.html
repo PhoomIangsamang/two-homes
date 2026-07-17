@@ -1,0 +1,1289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Two Homes — a shared map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Work+Sans:wght@400;500;600&family=Noto+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<style>
+  :root{
+    --paper:#F2EEE3;
+    --paper-card:#FBF9F3;
+    --ink:#232019;
+    --ink-soft:#5C574B;
+    --jade:#2F6E51;
+    --jade-soft:#E4EEE7;
+    --thai-red:#B23A2E;
+    --indigo:#233B5E;
+    --indigo-soft:#E6EAF1;
+    --gold:#B8863F;
+    --line:#DAD3C1;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:'Work Sans', 'Noto Sans Thai', sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1040px;margin:0 auto;padding:2.5rem 1.5rem 4rem;position:relative;}
+  header{margin-bottom:2rem;}
+  .lang-toggle{
+    position:absolute;
+    top:2.5rem;
+    right:1.5rem;
+    z-index:5;
+    font-family:'Work Sans','Noto Sans Thai',sans-serif;
+    font-size:12.5px;font-weight:600;
+    padding:6px 14px;border-radius:20px;
+    border:1px solid var(--line);background:var(--paper-card);color:var(--ink-soft);
+    cursor:pointer;white-space:nowrap;
+    box-shadow:0 1px 4px rgba(0,0,0,.08);
+  }
+  .lang-toggle:hover{border-color:var(--gold);color:var(--ink);}
+  @media (max-width:600px){
+    .lang-toggle{position:static;display:block;margin:0 0 1rem;}
+  }
+  .eyebrow{
+    font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);
+    font-weight:600;margin:0;
+  }
+  h1{
+    font-family:'Fraunces', 'Noto Sans Thai', serif;
+    font-weight:500;
+    font-size:clamp(30px,4.5vw,44px);
+    margin:0 0 .5rem;
+    line-height:1.1;
+    letter-spacing:-.01em;
+  }
+  header p{
+    color:var(--ink-soft);
+    font-size:15.5px;
+    line-height:1.6;
+    margin:0;
+    text-indent:0;
+  }
+  .legend{display:flex;gap:1.5rem;margin-top:1.1rem;font-size:13px;color:var(--ink-soft);}
+  .legend span{display:inline-flex;align-items:center;gap:6px;}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block;}
+  .dot.th{background:var(--thai-red);}
+  .dot.us{background:var(--indigo);}
+
+  .panel{
+    background:var(--paper-card);
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:1.5rem 1.6rem;
+    margin-bottom:1.75rem;
+  }
+  form{display:grid;grid-template-columns:1fr 1fr;gap:1rem 1.25rem;}
+  .field{display:flex;flex-direction:column;gap:6px;}
+  .field.full{grid-column:1 / -1;}
+  label{font-size:12.5px;font-weight:600;color:var(--ink-soft);}
+  input[type=text]{
+    font-family:'Work Sans',sans-serif;
+    font-size:15px;
+    padding:10px 12px;
+    border-radius:8px;
+    border:1px solid var(--line);
+    background:#fff;
+    color:var(--ink);
+  }
+  input[type=text]:focus{outline:2px solid var(--gold);outline-offset:1px;}
+  .actions{grid-column:1 / -1;display:flex;align-items:center;gap:12px;margin-top:.25rem;}
+  button{
+    font-family:'Work Sans',sans-serif;
+    font-size:14.5px;
+    font-weight:600;
+    padding:10px 20px;
+    border-radius:8px;
+    border:1px solid var(--indigo);
+    background:var(--indigo);
+    color:#fff;
+    cursor:pointer;
+  }
+  button:hover{opacity:.92;}
+  button:disabled{opacity:.55;cursor:default;}
+  .msg{font-size:13.5px;}
+  .msg.error{color:#9B3B32;}
+  .msg.ok{color:var(--jade);}
+  .hint{font-size:12px;color:var(--ink-soft);margin-top:2px;}
+  .hp-field{
+    position:absolute;left:-9999px;top:auto;width:1px;height:1px;
+    opacity:0;pointer-events:none;
+  }
+  .checkbox-field{display:flex;flex-direction:column;gap:8px;}
+  .checkbox-label{
+    display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink);
+    font-weight:400;cursor:pointer;
+  }
+  .checkbox-label input[type=checkbox]{width:15px;height:15px;accent-color:var(--indigo);cursor:pointer;}
+
+  .stage{display:grid;grid-template-columns:1fr 1.55fr;gap:1.5rem;align-items:start;}
+  @media (max-width:820px){ .stage{grid-template-columns:1fr;} }
+
+  .map-card{padding:0;overflow:hidden;}
+  #map{width:100%;height:400px;background:#EAF1F4;}
+  .thai-pin{background:var(--thai-red);}
+  .us-pin{background:#233B5E;}
+  .pin-dot{
+    width:12px;height:12px;border-radius:50%;
+    border:2px solid #FBF9F3;box-shadow:0 0 0 1px rgba(0,0,0,.15);
+  }
+  .pin-tooltip{
+    font-family:'Work Sans',sans-serif;font-size:12.5px;font-weight:500;
+    background:var(--paper-card);border:1px solid var(--line);color:var(--ink);
+    padding:3px 8px;border-radius:6px;box-shadow:none;
+  }
+  .pin-tooltip::before{display:none;}
+
+  .detail-row{display:flex;border-top:1px solid var(--line);}
+  .detail-pane{flex:1;min-width:0;}
+  .detail-pane:first-child{border-right:1px solid var(--line);}
+  .detail-label{
+    font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
+    color:var(--ink-soft);margin:0;padding:.6rem .8rem .2rem;
+  }
+  #mapThai{width:100%;height:300px;background:#EAF1F4;}
+  .us-map-wrap{position:relative;width:100%;height:300px;}
+  #mapUS{width:100%;height:100%;background:#EAF1F4;}
+  .us-inset{
+    position:absolute;
+    width:76px;height:60px;
+    border:2px solid var(--paper-card);
+    border-radius:4px;
+    box-shadow:0 1px 4px rgba(0,0,0,.25);
+    z-index:2;
+    background:#EAF1F4;
+  }
+  .us-inset-ak{bottom:8px;left:8px;}
+  .us-inset-hi{bottom:8px;left:92px;}
+
+  .list-card{max-height:520px;overflow-y:auto;}
+
+  .chart-card{margin-top:1.75rem;}
+  .chart-card h2{
+    font-family:'Fraunces','Noto Sans Thai',serif;font-weight:500;font-size:17px;margin:0 0 1.1rem;
+  }
+  .chart-row{display:flex;gap:2rem;flex-wrap:wrap;}
+  .chart-block{flex:1;min-width:240px;}
+  .chart-block svg{width:160px;height:160px;display:block;margin:0 auto .9rem;}
+  .legend-list{display:flex;flex-direction:column;gap:5px;max-height:220px;overflow-y:auto;}
+  .legend-row{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--ink);}
+  .legend-swatch{width:9px;height:9px;border-radius:2px;flex-shrink:0;}
+  .legend-name{flex:1;}
+  .legend-count{color:var(--ink-soft);font-variant-numeric:tabular-nums;}
+
+  .admin-bar{margin-top:2rem;text-align:right;}
+  .admin-toggle{
+    background:none;border:none;color:var(--ink-soft);font-size:12px;
+    text-decoration:underline;cursor:pointer;padding:4px;
+  }
+  .admin-panel{
+    display:inline-flex;flex-direction:column;gap:8px;align-items:flex-end;
+    margin-top:8px;padding:.8rem 1rem;background:var(--paper-card);
+    border:1px solid var(--line);border-radius:10px;
+  }
+  .admin-panel input{
+    font-family:'Work Sans',sans-serif;font-size:13px;padding:6px 9px;
+    border-radius:6px;border:1px solid var(--line);width:180px;
+  }
+  .admin-panel button{
+    font-family:'Work Sans',sans-serif;font-size:13px;font-weight:600;
+    padding:6px 12px;border-radius:6px;border:1px solid var(--indigo);
+    background:var(--indigo);color:#fff;cursor:pointer;
+  }
+  .admin-msg{font-size:12px;color:#9B3B32;}
+  .entry-delete{
+    background:none;border:none;color:var(--ink-soft);cursor:pointer;
+    font-size:12px;text-decoration:underline;padding:0;margin-left:6px;
+  }
+  .entry-delete:hover{color:#9B3B32;}
+  .list-card h2{
+    font-family:'Fraunces',serif;font-weight:500;font-size:17px;margin:0 0 1rem;
+  }
+  .count{color:var(--ink-soft);font-weight:400;font-size:13px;}
+  .entry{
+    display:flex;flex-direction:column;gap:3px;
+    padding:.75rem 0;border-top:1px solid var(--line);
+  }
+  .entry:first-of-type{border-top:none;padding-top:0;}
+  .route{font-size:14px;font-weight:500;display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+  .route .th{color:var(--thai-red);}
+  .route .us{color:var(--indigo);}
+  .arrow{color:var(--gold);}
+  .caption{font-size:13px;color:var(--ink-soft);line-height:1.5;}
+  .empty{color:var(--ink-soft);font-size:14px;}
+
+  .setup-banner{
+    display:none;
+    background:#FBF0DD;
+    border:1px solid #E0B979;
+    color:#5C4110;
+    border-radius:10px;
+    padding:.9rem 1.1rem;
+    font-size:13.5px;
+    line-height:1.6;
+    margin-bottom:1.5rem;
+  }
+  .setup-banner code{
+    background:rgba(0,0,0,0.06);
+    padding:1px 5px;
+    border-radius:4px;
+    font-size:12.5px;
+  }
+
+  @media (max-width:640px){
+    .wrap{padding:1.5rem 1rem 3rem;}
+    .panel{padding:1.2rem 1.1rem;}
+    form{grid-template-columns:1fr;}
+    .actions{flex-wrap:wrap;}
+    button{width:100%;padding:12px 20px;}
+    .actions .msg{width:100%;}
+    #map{height:280px;}
+    .detail-row{flex-direction:column;}
+    .detail-pane:first-child{border-right:none;border-bottom:1px solid var(--line);}
+    #mapThai, .us-map-wrap{height:220px;}
+    .chart-row{gap:1.25rem;}
+    .chart-block{min-width:0;flex-basis:100%;}
+    .stage .map-card{order:-1;}
+    .admin-bar{text-align:center;}
+    .admin-panel{align-items:stretch;width:100%;}
+    .admin-panel input{width:100%;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow" data-i18n="eyebrow">A shared map</p>
+    <h1 data-i18n="title">Two homes</h1>
+    <p data-i18n="description">Add the place in Thailand where you or your family call home, and then the place in the U.S. where you or your family call home now.</p>
+    <div class="legend">
+      <span><i class="dot th"></i><span data-i18n="legendThai">Thailand</span></span>
+      <span><i class="dot us"></i><span data-i18n="legendUS">United States</span></span>
+    </div>
+  </header>
+  <button type="button" id="langToggle" class="lang-toggle">ภาษาไทย</button>
+
+  <div class="setup-banner" id="setupBanner">
+    This map isn't connected to a database yet, so pins won't save or sync for visitors. Open this file's HTML source and follow the setup steps at the top of the <code>&lt;script&gt;</code> block to connect a free Firebase project — it takes about 5 minutes.
+  </div>
+
+  <div class="panel">
+    <form id="form">
+      <div class="field">
+        <label for="thai" data-i18n="labelThai">City, district, or province in Thailand</label>
+        <input type="text" id="thai" list="thai-list" placeholder="e.g. Mae Rim, Chiang Mai" data-i18n-placeholder="placeholderThai" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="us" data-i18n="labelUS">City and state in the US</label>
+        <input type="text" id="us" list="us-list" placeholder="e.g. Seattle, WA" data-i18n-placeholder="placeholderUS" autocomplete="off">
+      </div>
+      <div class="field full">
+        <p class="hint" style="margin:0;" data-i18n="hintDistrict">Not every district or sub-district is listed individually — if yours isn't, include the province name (e.g. "Mae Rim, Chiang Mai") and it'll pin to the correct province area.</p>
+      </div>
+      <div class="field full">
+        <label for="caption" data-i18n="labelCaption">A line about the two, if you'd like (optional)</label>
+        <input type="text" id="caption" maxlength="90" placeholder="e.g. Where my parents grew up, and where I moved for school" data-i18n-placeholder="placeholderCaption">
+      </div>
+      <div class="field full checkbox-field">
+        <label class="checkbox-label">
+          <input type="checkbox" id="showName">
+          <span data-i18n="checkboxAddName">Add my name</span>
+        </label>
+        <input type="text" id="submitterName" maxlength="40" placeholder="Your name" data-i18n-placeholder="placeholderName" style="display:none;">
+        <label class="checkbox-label">
+          <input type="checkbox" id="remainAnonymous" checked>
+          <span data-i18n="checkboxAnonymous">Remain anonymous</span>
+        </label>
+      </div>
+      <input type="text" id="hpField" class="hp-field" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <div class="field full">
+        <label for="humanCheck" id="humanCheckLabel">Verification</label>
+        <input type="text" id="humanCheck" inputmode="numeric" autocomplete="off" style="max-width:100px;">
+      </div>
+      <div class="actions">
+        <button type="submit" id="submitBtn" data-i18n="submitBtn">Add to the map</button>
+        <span class="msg" id="msg"></span>
+      </div>
+    </form>
+  </div>
+
+  <div class="stage">
+    <div class="panel list-card">
+      <h2><span data-i18n="connectionsHeading">Connections</span> <span class="count" id="count"></span></h2>
+      <div id="list"><p class="empty" data-i18n="loading">Loading…</p></div>
+    </div>
+    <div class="panel map-card">
+      <div id="map"></div>
+      <div class="detail-row">
+        <div class="detail-pane">
+          <p class="detail-label" data-i18n="detailThai">Thailand</p>
+          <div id="mapThai"></div>
+        </div>
+        <div class="detail-pane">
+          <p class="detail-label" data-i18n="detailUS">United States</p>
+          <div class="us-map-wrap">
+            <div id="mapUS"></div>
+            <div id="mapAK" class="us-inset us-inset-ak"></div>
+            <div id="mapHI" class="us-inset us-inset-hi"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel chart-card">
+    <h2 data-i18n="breakdownHeading">Where everyone's from</h2>
+    <div class="chart-row">
+      <div class="chart-block">
+        <p class="detail-label" data-i18n="detailThai">Thailand</p>
+        <svg id="pieThai" viewBox="0 0 200 200" role="img" aria-label="Pie chart of entries by Thai province"></svg>
+        <div class="legend-list" id="legendThai"></div>
+      </div>
+      <div class="chart-block">
+        <p class="detail-label" data-i18n="detailUS">United States</p>
+        <svg id="pieUS" viewBox="0 0 200 200" role="img" aria-label="Pie chart of entries by US state"></svg>
+        <div class="legend-list" id="legendUS"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="admin-bar">
+    <button type="button" id="adminToggle" class="admin-toggle" data-i18n="adminToggle">Admin</button>
+    <div class="admin-panel" id="adminPanel" style="display:none;">
+      <div id="adminSignedOut">
+        <input type="email" id="adminEmail" placeholder="Email" data-i18n-placeholder="adminEmailPlaceholder" autocomplete="username">
+        <input type="password" id="adminPassword" placeholder="Password" data-i18n-placeholder="adminPasswordPlaceholder" autocomplete="current-password">
+        <button type="button" id="adminSignIn" data-i18n="adminSignIn">Sign in</button>
+        <span class="admin-msg" id="adminMsg"></span>
+      </div>
+      <div id="adminSignedIn" style="display:none;">
+        <span data-i18n="adminSignedInAs">Signed in as owner.</span>
+        <button type="button" id="adminSignOut" data-i18n="adminSignOut">Sign out</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<datalist id="thai-list"></datalist>
+<datalist id="us-list"></datalist>
+
+<script>
+/*
+  ===== SETUP: connect a free Firebase database (about 5 minutes) =====
+  This page needs somewhere to store pins so they're visible to everyone
+  who opens the link, not just your own browser. Firebase's free tier
+  works well for this.
+
+  1. Go to https://console.firebase.google.com and create a project
+     (any name is fine — you can turn off Google Analytics for it).
+  2. In the left sidebar, open "Build" -> "Realtime Database" and click
+     "Create Database". Choose any location, and start it in "test mode"
+     for now.
+  3. Give yourself an owner login so you can delete inappropriate pins:
+     In the left sidebar, open "Build" -> "Authentication" -> click
+     "Get started". Under "Sign-in method", enable "Email/Password".
+     Then go to the "Users" tab and click "Add user" — enter an email
+     and password only you know. That's your admin login for this page.
+     Don't enable any other sign-in method, and don't share this
+     password — anyone who signs in successfully is treated as the owner.
+  4. In the Realtime Database "Rules" tab, replace the rules with:
+       {
+         "rules": {
+           "connections": {
+             ".read": true,
+             "$id": {
+               ".write": "(!data.exists() && newData.exists()) || auth != null",
+               ".validate": "newData.exists() ? (newData.hasChildren(['thaiCity','thaiCoord','usCity','usCoord','ts']) && newData.child('thaiCity').isString() && newData.child('thaiCity').val().length <= 120 && newData.child('usCity').isString() && newData.child('usCity').val().length <= 120 && newData.child('caption').val().length <= 200 && (!newData.hasChild('submitterName') || newData.child('submitterName').val().length <= 60) && newData.child('ts').isNumber()) : true"
+             }
+           }
+         }
+       }
+     This keeps the map fully open for adding pins — no login needed for
+     visitors — while closing the real risk of an open database:
+     - Anyone can create a brand-new pin (first half of the ".write" line),
+       but never overwrite or delete someone else's existing pin.
+     - Once you sign in as the owner (auth != null), you can delete any
+       pin — that's what the admin panel on the page uses.
+     - The .validate line only applies when creating a pin (skipped for
+       deletes) and rejects anything that isn't shaped like a real pin —
+       missing fields, wrong types, or absurdly long text — which blocks
+       garbage or spam sent straight to the database instead of through
+       this page's form.
+  5. In Project settings -> General -> "Your apps", add a Web app and
+     copy the config object it gives you.
+  6. Paste your values into firebaseConfig just below, replacing the
+     placeholders, then save and re-host this file.
+
+  Deleting pins as the owner: scroll to the bottom of the live page,
+  click "Admin", and sign in with the email/password you created in
+  step 3. Each pin in the Connections list will then show a small
+  delete button. Signing out (or just closing the tab) returns the page
+  to normal, no-login behavior for everyone else.
+
+  Clearing test data: open Realtime Database -> the "Data" tab, find the
+  "connections" node, hover it and click the trash icon next to a specific
+  entry to delete just that one, or hover "connections" itself and delete
+  the whole node to clear everything and start fresh.
+*/
+const firebaseConfig = {
+  apiKey: "AIzaSyCzD2SINh_WoOAp-c09SkxoWFMJICGr2LY",
+  authDomain: "two-homes-ad88d.firebaseapp.com",
+  databaseURL: "https://two-homes-ad88d-default-rtdb.firebaseio.com",
+  projectId: "two-homes-ad88d",
+  storageBucket: "two-homes-ad88d.firebasestorage.app",
+  messagingSenderId: "892344169938",
+  appId: "1:892344169938:web:1e10a5fb28a4f2bb9cc40b"
+};
+
+let db = null;
+let auth = null;
+let firebaseReady = false;
+
+function initFirebase(){
+  if(!firebaseConfig.apiKey || firebaseConfig.apiKey === "YOUR_API_KEY"){
+    document.getElementById('setupBanner').style.display = 'block';
+    return false;
+  }
+  if(typeof firebase === 'undefined'){
+    const banner = document.getElementById('setupBanner');
+    banner.textContent = "The Firebase SDK didn't load, so the config below can't connect. If you're viewing this inside Claude's chat preview, that sandbox blocks scripts from www.gstatic.com — this will work once the file is hosted on its own (a real web host, or opened directly as a file). If it's already hosted elsewhere and you still see this, check your browser console for a blocked-request or ad-blocker message.";
+    banner.style.display = 'block';
+    return false;
+  }
+  try{
+    firebase.initializeApp(firebaseConfig);
+    db = firebase.database();
+    auth = firebase.auth();
+    return true;
+  }catch(err){
+    console.error('Firebase init failed', err);
+    const banner = document.getElementById('setupBanner');
+    banner.textContent = "Firebase couldn't start: " + (err.message || err);
+    banner.style.display = 'block';
+    return false;
+  }
+}
+
+const I18N = {
+  en: {
+    eyebrow: "A shared map",
+    title: "Two homes",
+    description: "Add the place in Thailand where you or your family call home, and then the place in the U.S. where you or your family call home now.",
+    legendThai: "Thailand",
+    legendUS: "United States",
+    labelThai: "City, district, or province in Thailand",
+    placeholderThai: "e.g. Mae Rim, Chiang Mai",
+    labelUS: "City and state in the US",
+    placeholderUS: "e.g. Seattle, WA",
+    hintDistrict: 'Not every district or sub-district is listed individually — if yours isn\'t, include the province name (e.g. "Mae Rim, Chiang Mai") and it\'ll pin to the correct province area.',
+    labelCaption: "A line about the two, if you'd like (optional)",
+    placeholderCaption: "e.g. Where my parents grew up, and where I moved for school",
+    checkboxAddName: "Add my name",
+    checkboxAnonymous: "Remain anonymous",
+    placeholderName: "Your name",
+    submitBtn: "Add to the map",
+    connectionsHeading: "Connections",
+    breakdownHeading: "Where everyone's from",
+    loading: "Loading…",
+    detailThai: "Thailand",
+    detailUS: "United States",
+    emptyState: "No pins yet — be the first to add your two homes.",
+    msgAdding: "Adding…",
+    msgAdded: "Added to the map.",
+    errThaiNoMatch: 'Couldn\'t place that — try adding the province name, e.g. "Mae Rim, Chiang Mai".',
+    errUSNoState: "Include the state for the US city, e.g. Seattle, WA.",
+    errUSNoMatch: "That US city and state combination isn't in the list yet — try the closest major city.",
+    errNoDB: "This map is not connected to a database yet — see the setup note above.",
+    errSaveFail: "Couldn't save that pin: ",
+    pinnedNear: "Pinned near ",
+    addedBy: "— added by ",
+    addedAnon: "— added anonymously",
+    langToggle: "ภาษาไทย",
+    adminToggle: "Admin",
+    adminEmailPlaceholder: "Email",
+    adminPasswordPlaceholder: "Password",
+    adminSignIn: "Sign in",
+    adminSignedInAs: "Signed in as owner.",
+    adminSignOut: "Sign out",
+    adminSignInFailed: "Sign-in failed: ",
+    deleteEntry: "Delete",
+    deleteConfirm: "Delete this pin? This can't be undone.",
+    deleteFailed: "Couldn't delete: ",
+    humanCheckLabel: "What is {a} + {b}?",
+    errVerification: "That answer isn't right — try the new question below.",
+    errBlockedWord: "That text isn't allowed — please rephrase.",
+    errTooSoon: "You've just added a pin — give it a moment before adding another.",
+    translateBtn: "Translate",
+    translateToThaiBtn: "Translate to Thai",
+    translateToEnglishBtn: "Translate to English",
+    showOriginalBtn: "Show original",
+    translateFailed: "Translation failed — try again in a moment."
+  },
+  th: {
+    eyebrow: "แผนที่ที่ทุกคนร่วมสร้าง",
+    title: "สองบ้าน",
+    description: "เพิ่มสถานที่ในประเทศไทยที่คุณหรือครอบครัวเรียกว่าบ้าน แล้วตามด้วยสถานที่ในสหรัฐฯ ที่คุณหรือครอบครัวเรียกว่าบ้านในตอนนี้",
+    legendThai: "ประเทศไทย",
+    legendUS: "สหรัฐอเมริกา",
+    labelThai: "เมือง อำเภอ หรือจังหวัดในประเทศไทย",
+    placeholderThai: "เช่น Mae Rim, Chiang Mai",
+    labelUS: "เมืองและรัฐในสหรัฐฯ",
+    placeholderUS: "เช่น Seattle, WA",
+    hintDistrict: 'ไม่ใช่ทุกอำเภอหรือตำบลที่มีอยู่ในรายการ — หากพื้นที่ของคุณไม่มี ให้ใส่ชื่อจังหวัดด้วย (เช่น "Mae Rim, Chiang Mai") แล้วหมุดจะปักในบริเวณจังหวัดที่ถูกต้อง',
+    labelCaption: "เล่าเรื่องราวสั้น ๆ เกี่ยวกับสองที่นี้ (ไม่บังคับ)",
+    placeholderCaption: "เช่น ที่ที่พ่อแม่ฉันเติบโตมา และที่ที่ฉันย้ายไปเรียนต่อ",
+    checkboxAddName: "ใส่ชื่อของฉัน",
+    checkboxAnonymous: "ไม่ระบุตัวตน",
+    placeholderName: "ชื่อของคุณ",
+    submitBtn: "เพิ่มลงในแผนที่",
+    connectionsHeading: "การเชื่อมโยง",
+    breakdownHeading: "ทุกคนมาจากที่ไหนบ้าง",
+    loading: "กำลังโหลด…",
+    detailThai: "ประเทศไทย",
+    detailUS: "สหรัฐอเมริกา",
+    emptyState: "ยังไม่มีหมุด — เป็นคนแรกที่เพิ่มสองบ้านของคุณ",
+    msgAdding: "กำลังเพิ่ม…",
+    msgAdded: "เพิ่มลงในแผนที่แล้ว",
+    errThaiNoMatch: 'ไม่พบตำแหน่งนี้ — ลองใส่ชื่อจังหวัดด้วย เช่น "Mae Rim, Chiang Mai"',
+    errUSNoState: "กรุณาระบุรัฐของเมืองในสหรัฐฯ เช่น Seattle, WA",
+    errUSNoMatch: "ไม่พบเมืองและรัฐนี้ในรายการ — ลองเมืองใหญ่ที่ใกล้ที่สุด",
+    errNoDB: "แผนที่นี้ยังไม่ได้เชื่อมต่อกับฐานข้อมูล — ดูคำแนะนำการตั้งค่าด้านบน",
+    errSaveFail: "บันทึกหมุดไม่สำเร็จ: ",
+    pinnedNear: "ปักหมุดใกล้ ",
+    addedBy: "— เพิ่มโดย ",
+    addedAnon: "— ไม่ระบุตัวตน",
+    langToggle: "English",
+    adminToggle: "ผู้ดูแล",
+    adminEmailPlaceholder: "อีเมล",
+    adminPasswordPlaceholder: "รหัสผ่าน",
+    adminSignIn: "เข้าสู่ระบบ",
+    adminSignedInAs: "เข้าสู่ระบบในฐานะเจ้าของแล้ว",
+    adminSignOut: "ออกจากระบบ",
+    adminSignInFailed: "เข้าสู่ระบบไม่สำเร็จ: ",
+    deleteEntry: "ลบ",
+    deleteConfirm: "ลบหมุดนี้หรือไม่? เมื่อลบแล้วจะไม่สามารถย้อนกลับได้",
+    deleteFailed: "ลบไม่สำเร็จ: ",
+    humanCheckLabel: "{a} + {b} เท่ากับเท่าไร?",
+    errVerification: "คำตอบไม่ถูกต้อง — ลองคำถามใหม่ด้านล่าง",
+    errBlockedWord: "ข้อความนี้ไม่สามารถใช้ได้ — กรุณาเขียนใหม่",
+    errTooSoon: "คุณเพิ่งเพิ่มหมุดไป — กรุณารอสักครู่ก่อนเพิ่มอีกครั้ง",
+    translateBtn: "แปล",
+    translateToThaiBtn: "แปลเป็นภาษาไทย",
+    translateToEnglishBtn: "แปลเป็นภาษาอังกฤษ",
+    showOriginalBtn: "แสดงข้อความเดิม",
+    translateFailed: "แปลไม่สำเร็จ — ลองอีกครั้งในอีกสักครู่"
+  }
+};
+
+let currentLang = 'en';
+let humanCheckAnswer = 0;
+try{
+  const saved = localStorage.getItem('twoHomesLang');
+  if(saved === 'en' || saved === 'th') currentLang = saved;
+}catch(err){}
+
+function t(key){
+  return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key;
+}
+
+function applyLanguage(lang){
+  currentLang = (lang === 'th') ? 'th' : 'en';
+  document.documentElement.lang = currentLang;
+  document.querySelectorAll('[data-i18n]').forEach(el=>{
+    el.textContent = t(el.getAttribute('data-i18n'));
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(el=>{
+    el.placeholder = t(el.getAttribute('data-i18n-placeholder'));
+  });
+  const toggleBtn = document.getElementById('langToggle');
+  if(toggleBtn) toggleBtn.textContent = t('langToggle');
+  try{ localStorage.setItem('twoHomesLang', currentLang); }catch(err){}
+  newHumanCheck();
+}
+
+document.getElementById('langToggle').addEventListener('click', ()=>{
+  applyLanguage(currentLang === 'en' ? 'th' : 'en');
+  renderList(allEntries);
+});
+applyLanguage(currentLang);
+
+const THAI = {
+"Bangkok":[13.7563,100.5018],"Amnat Charoen":[15.8656,104.6265],"Ang Thong":[14.5896,100.4593],
+"Bueng Kan":[18.3609,103.6466],"Buriram":[14.9930,103.1029],"Chachoengsao":[13.6904,101.0779],
+"Chai Nat":[15.1851,100.1250],"Chaiyaphum":[15.8068,102.0313],"Chanthaburi":[12.6114,102.1038],
+"Chiang Mai":[18.7883,98.9853],"Chiang Rai":[19.9105,99.8406],"Chonburi":[13.3611,100.9847],
+"Chumphon":[10.4930,99.1800],"Kalasin":[16.4315,103.5060],"Kamphaeng Phet":[16.4827,99.5226],
+"Kanchanaburi":[14.0227,99.5328],"Khon Kaen":[16.4419,102.8360],"Krabi":[8.0863,98.9063],
+"Lampang":[18.2888,99.4909],"Lamphun":[18.5744,99.0087],"Loei":[17.4860,101.7223],
+"Lopburi":[14.7995,100.6534],"Mae Hong Son":[19.3020,97.9654],"Maha Sarakham":[16.1850,103.3000],
+"Mukdahan":[16.5450,104.7220],"Nakhon Nayok":[14.2069,101.2130],"Nakhon Pathom":[13.8199,100.0621],
+"Nakhon Phanom":[17.4106,104.7791],"Nakhon Ratchasima":[14.9799,102.0977],"Nakhon Sawan":[15.7030,100.1370],
+"Nakhon Si Thammarat":[8.4304,99.9631],"Nan":[18.7756,100.7730],"Narathiwat":[6.4264,101.8231],
+"Nong Bua Lam Phu":[17.2216,102.4260],"Nong Khai":[17.8783,102.7420],"Nonthaburi":[13.8622,100.5133],
+"Pathum Thani":[14.0208,100.5250],"Pattani":[6.8695,101.2500],"Phang Nga":[8.4509,98.5310],
+"Phatthalung":[7.6167,100.0740],"Phayao":[19.1908,99.8907],"Phetchabun":[16.4193,101.1591],
+"Phetchaburi":[13.1119,99.9412],"Phichit":[16.4386,100.3487],"Phitsanulok":[16.8298,100.2650],
+"Phrae":[18.1445,100.1405],"Ayutthaya":[14.3532,100.5680],"Phuket":[7.8804,98.3923],
+"Prachin Buri":[14.0509,101.3660],"Prachuap Khiri Khan":[11.8126,99.7957],"Ranong":[9.9528,98.6084],
+"Ratchaburi":[13.5282,99.8134],"Rayong":[12.6814,101.2816],"Roi Et":[16.0538,103.6520],
+"Sa Kaeo":[13.8244,102.0645],"Sakon Nakhon":[17.1546,104.1450],"Samut Prakan":[13.5991,100.5998],
+"Samut Sakhon":[13.5475,100.2740],"Samut Songkhram":[13.4098,100.0022],"Saraburi":[14.5289,100.9106],
+"Satun":[6.6238,100.0674],"Sing Buri":[14.8907,100.3970],"Sisaket":[15.1186,104.3220],
+"Songkhla":[7.1897,100.5950],"Sukhothai":[17.0068,99.8265],"Suphan Buri":[14.4744,100.1177],
+"Surat Thani":[9.1382,99.3215],"Surin":[14.8818,103.4936],"Tak":[16.8840,99.1259],
+"Trang":[7.5645,99.6109],"Trat":[12.2428,102.5178],"Ubon Ratchathani":[15.2286,104.8564],
+"Udon Thani":[17.4156,102.7859],"Uthai Thani":[15.3835,100.0246],"Uttaradit":[17.6200,100.0990],
+"Yala":[6.5410,101.2800],"Yasothon":[15.7920,104.1450],
+"Pai":[19.3606,98.4358],"Hua Hin":[12.5684,99.9578],"Pattaya":[12.9236,100.8825],"Koh Samui":[9.5120,100.0136]
+};
+
+const US = {
+"New York, NY":[40.7128,-74.0060],"Los Angeles, CA":[34.0522,-118.2437],"Chicago, IL":[41.8781,-87.6298],
+"Houston, TX":[29.7604,-95.3698],"Phoenix, AZ":[33.4484,-112.0740],"Philadelphia, PA":[39.9526,-75.1652],
+"San Antonio, TX":[29.4241,-98.4936],"San Diego, CA":[32.7157,-117.1611],"Dallas, TX":[32.7767,-96.7970],
+"San Jose, CA":[37.3382,-121.8863],"Austin, TX":[30.2672,-97.7431],"Jacksonville, FL":[30.3322,-81.6557],
+"Fort Worth, TX":[32.7555,-97.3308],"Columbus, OH":[39.9612,-82.9988],"Charlotte, NC":[35.2271,-80.8431],
+"San Francisco, CA":[37.7749,-122.4194],"Indianapolis, IN":[39.7684,-86.1581],"Seattle, WA":[47.6062,-122.3321],
+"Denver, CO":[39.7392,-104.9903],"Washington, DC":[38.9072,-77.0369],"Boston, MA":[42.3601,-71.0589],
+"Nashville, TN":[36.1627,-86.7816],"Oklahoma City, OK":[35.4676,-97.5164],"El Paso, TX":[31.7619,-106.4850],
+"Portland, OR":[45.5152,-122.6784],"Las Vegas, NV":[36.1699,-115.1398],"Detroit, MI":[42.3314,-83.0458],
+"Memphis, TN":[35.1495,-90.0490],"Louisville, KY":[38.2527,-85.7585],"Baltimore, MD":[39.2904,-76.6122],
+"Milwaukee, WI":[43.0389,-87.9065],"Albuquerque, NM":[35.0844,-106.6504],"Tucson, AZ":[32.2226,-110.9747],
+"Fresno, CA":[36.7378,-119.7871],"Sacramento, CA":[38.5816,-121.4944],"Mesa, AZ":[33.4152,-111.8315],
+"Kansas City, MO":[39.0997,-94.5786],"Atlanta, GA":[33.7490,-84.3880],"Omaha, NE":[41.2565,-95.9345],
+"Colorado Springs, CO":[38.8339,-104.8214],"Raleigh, NC":[35.7796,-78.6382],"Miami, FL":[25.7617,-80.1918],
+"Long Beach, CA":[33.7701,-118.1937],"Virginia Beach, VA":[36.8529,-75.9780],"Oakland, CA":[37.8044,-122.2712],
+"Minneapolis, MN":[44.9778,-93.2650],"Tulsa, OK":[36.1540,-95.9928],"Tampa, FL":[27.9506,-82.4572],
+"Arlington, TX":[32.7357,-97.1081],"New Orleans, LA":[29.9511,-90.0715],"Wichita, KS":[37.6872,-97.3301],
+"Cleveland, OH":[41.4993,-81.6944],"Bakersfield, CA":[35.3733,-119.0187],"Aurora, CO":[39.7294,-104.8319],
+"Anaheim, CA":[33.8366,-117.9143],"Honolulu, HI":[21.3069,-157.8583],"Santa Ana, CA":[33.7455,-117.8677],
+"Riverside, CA":[33.9533,-117.3962],"Corpus Christi, TX":[27.8006,-97.3964],"Lexington, KY":[38.0406,-84.5037],
+"Stockton, CA":[37.9577,-121.2908],"Henderson, NV":[36.0395,-114.9817],"Saint Paul, MN":[44.9537,-93.0900],
+"St. Louis, MO":[38.6270,-90.1994],"Cincinnati, OH":[39.1031,-84.5120],"Pittsburgh, PA":[40.4406,-79.9959],
+"Greensboro, NC":[36.0726,-79.7920],"Anchorage, AK":[61.2181,-149.9003],"Plano, TX":[33.0198,-96.6989],
+"Lincoln, NE":[40.8136,-96.7026],"Orlando, FL":[28.5384,-81.3789],"Irvine, CA":[33.6846,-117.8265],
+"Newark, NJ":[40.7357,-74.1724],"Toledo, OH":[41.6528,-83.5379],"Durham, NC":[35.9940,-78.8986],
+"Chula Vista, CA":[32.6401,-117.0842],"Fort Wayne, IN":[41.0793,-85.1394],"Jersey City, NJ":[40.7178,-74.0431],
+"St. Petersburg, FL":[27.7676,-82.6403],"Laredo, TX":[27.5064,-99.5075],"Madison, WI":[43.0731,-89.4012],
+"Chandler, AZ":[33.3062,-111.8413],"Buffalo, NY":[42.8864,-78.8784],"Lubbock, TX":[33.5779,-101.8552],
+"Scottsdale, AZ":[33.4942,-111.9261],"Reno, NV":[39.5296,-119.8138],"Glendale, AZ":[33.5387,-112.1860],
+"Gilbert, AZ":[33.3528,-111.7890],"Winston-Salem, NC":[36.0999,-80.2442],"North Las Vegas, NV":[36.1989,-115.1175],
+"Norfolk, VA":[36.8508,-76.2859],"Chesapeake, VA":[36.7682,-76.2875],"Garland, TX":[32.9126,-96.6389],
+"Irving, TX":[32.8140,-96.9489],"Hialeah, FL":[25.8576,-80.2781],"Fremont, CA":[37.5485,-121.9886],
+"Boise, ID":[43.6150,-116.2023],"Richmond, VA":[37.5407,-77.4360],"Baton Rouge, LA":[30.4515,-91.1871],
+"Spokane, WA":[47.6588,-117.4260],"Des Moines, IA":[41.5868,-93.6250],"Tacoma, WA":[47.2529,-122.4443],
+"San Bernardino, CA":[34.1083,-117.2898],"Modesto, CA":[37.6391,-120.9969],"Fontana, CA":[34.0922,-117.4350],
+"Santa Clarita, CA":[34.3917,-118.5426],"Birmingham, AL":[33.5186,-86.8104],"Salt Lake City, UT":[40.7608,-111.8910],
+"Providence, RI":[41.8240,-71.4128],"Grand Rapids, MI":[42.9634,-85.6681],"Little Rock, AR":[34.7465,-92.2896],
+"Jackson, MS":[32.2988,-90.1848],"Cheyenne, WY":[41.1400,-104.8202],"Charleston, WV":[38.3498,-81.6326],
+"Montpelier, VT":[44.2601,-72.5754],"Augusta, ME":[44.3106,-69.7795],"Concord, NH":[43.2081,-71.5376],
+"Hartford, CT":[41.7658,-72.6734],"Dover, DE":[39.1582,-75.5244],"Annapolis, MD":[38.9784,-76.4922],
+"Trenton, NJ":[40.2171,-74.7429],"Albany, NY":[42.6526,-73.7562],"Harrisburg, PA":[40.2732,-76.8867],
+"Columbia, SC":[34.0007,-81.0348],"Tallahassee, FL":[30.4383,-84.2807],"Frankfort, KY":[38.2009,-84.8733],
+"Springfield, IL":[39.7817,-89.6501],"Jefferson City, MO":[38.5767,-92.1735],"Topeka, KS":[39.0473,-95.6752],
+"Bismarck, ND":[46.8083,-100.7837],"Pierre, SD":[44.3683,-100.3510],"Helena, MT":[46.5891,-112.0391],
+"Salem, OR":[44.9429,-123.0351],"Olympia, WA":[47.0379,-122.9007],"Juneau, AK":[58.3019,-134.4197],
+"Santa Fe, NM":[35.6870,-105.9378]
+};
+
+function fillDatalist(id, dict){
+  const el = document.getElementById(id);
+  Object.keys(dict).sort().forEach(name=>{
+    const opt = document.createElement('option');
+    opt.value = name;
+    el.appendChild(opt);
+  });
+}
+fillDatalist('thai-list', THAI);
+fillDatalist('us-list', US);
+
+/* Not exhaustive — a first line of defense, not a complete filter.
+   Matches are case-insensitive substrings across caption and name fields. */
+const BLOCKED_WORDS = [
+  "fuck","shit","bitch","asshole","bastard","cunt","dick","pussy","whore","slut",
+  "nigger","nigga","faggot","fag","retard","spic","chink","kike","tranny",
+  "rape","kill yourself","kys"
+];
+
+function containsBlockedWord(text){
+  if(!text) return false;
+  const lower = text.toLowerCase();
+  return BLOCKED_WORDS.some(w => lower.includes(w));
+}
+
+const RATE_LIMIT_MS = 30000;
+function rateLimitOk(){
+  try{
+    const last = parseInt(localStorage.getItem('twoHomesLastSubmit') || '0', 10);
+    return (Date.now() - last) > RATE_LIMIT_MS;
+  }catch(err){ return true; }
+}
+function markSubmitted(){
+  try{ localStorage.setItem('twoHomesLastSubmit', String(Date.now())); }catch(err){}
+}
+
+function newHumanCheck(){
+  const a = 1 + Math.floor(Math.random() * 9);
+  const b = 1 + Math.floor(Math.random() * 9);
+  humanCheckAnswer = a + b;
+  const label = document.getElementById('humanCheckLabel');
+  if(label) label.textContent = t('humanCheckLabel').replace('{a}', a).replace('{b}', b);
+  const input = document.getElementById('humanCheck');
+  if(input) input.value = '';
+}
+
+function lookup(dict, raw){
+  const q = raw.trim();
+  if(!q) return null;
+  const keys = Object.keys(dict);
+  const exact = keys.find(k=>k.toLowerCase() === q.toLowerCase());
+  if(exact) return {name: exact, coord: dict[exact], approx: false};
+  const starts = keys.filter(k=>k.toLowerCase().startsWith(q.toLowerCase()));
+  if(starts.length === 1) return {name: starts[0], coord: dict[starts[0]], approx: false};
+
+  const ql = q.toLowerCase();
+  const contains = keys.filter(k=>ql.includes(k.toLowerCase()));
+  if(contains.length){
+    contains.sort((a,b)=> b.length - a.length);
+    const best = contains[0];
+    return {name: q, coord: dict[best], approx: true, nearest: best};
+  }
+  return null;
+}
+
+const TILE_URL = 'https://{s}.basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}{r}.png';
+const TILE_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>';
+
+const mainMap = L.map('map', { worldCopyJump: true }).setView([20, 175], 2);
+L.tileLayer(TILE_URL, { attribution: TILE_ATTR, maxZoom: 19 }).addTo(mainMap);
+
+const thaiMap = L.map('mapThai', { zoomControl: false, scrollWheelZoom: false });
+thaiMap.fitBounds([[5.6, 97.3], [20.5, 105.7]]);
+L.tileLayer(TILE_URL, { attribution: TILE_ATTR, maxZoom: 19 }).addTo(thaiMap);
+
+const usMap = L.map('mapUS', { zoomControl: false, scrollWheelZoom: false });
+usMap.fitBounds([[24.0, -125.5], [49.5, -66.0]]);
+L.tileLayer(TILE_URL, { attribution: TILE_ATTR, maxZoom: 19 }).addTo(usMap);
+
+const akMap = L.map('mapAK', { zoomControl: false, scrollWheelZoom: false, dragging: false, attributionControl: false });
+akMap.fitBounds([[51.0, -172.0], [71.5, -130.0]]);
+L.tileLayer(TILE_URL, { maxZoom: 19 }).addTo(akMap);
+
+const hiMap = L.map('mapHI', { zoomControl: false, scrollWheelZoom: false, dragging: false, attributionControl: false });
+hiMap.fitBounds([[18.8, -160.5], [22.4, -154.6]]);
+L.tileLayer(TILE_URL, { maxZoom: 19 }).addTo(hiMap);
+
+const AK_BOUNDS = { latMin: 51.0, latMax: 71.5, lonMin: -172.0, lonMax: -130.0 };
+const HI_BOUNDS = { latMin: 18.8, latMax: 22.4, lonMin: -160.5, lonMax: -154.6 };
+
+function regionForUSCoord(coord){
+  const [lat, lon] = coord;
+  if(lat >= AK_BOUNDS.latMin && lat <= AK_BOUNDS.latMax && lon >= AK_BOUNDS.lonMin && lon <= AK_BOUNDS.lonMax) return 'ak';
+  if(lat >= HI_BOUNDS.latMin && lat <= HI_BOUNDS.latMax && lon >= HI_BOUNDS.lonMin && lon <= HI_BOUNDS.lonMax) return 'hi';
+  return 'main';
+}
+
+const projReady = true;
+
+window.addEventListener('resize', ()=>{
+  mainMap.invalidateSize();
+  thaiMap.invalidateSize();
+  usMap.invalidateSize();
+  akMap.invalidateSize();
+  hiMap.invalidateSize();
+});
+setTimeout(()=>{
+  mainMap.invalidateSize();
+  thaiMap.invalidateSize();
+  usMap.invalidateSize();
+  akMap.invalidateSize();
+  hiMap.invalidateSize();
+}, 200);
+
+function makePin(color){
+  return L.divIcon({
+    className: '',
+    html: `<div class="pin-dot" style="background:${color}"></div>`,
+    iconSize: [12, 12],
+    iconAnchor: [6, 6]
+  });
+}
+const thaiPinIcon = makePin('#B23A2E');
+const usPinIcon = makePin('#233B5E');
+
+const mainLayer = L.layerGroup().addTo(mainMap);
+const thaiLayer = L.layerGroup().addTo(thaiMap);
+const usLayer = L.layerGroup().addTo(usMap);
+const akLayer = L.layerGroup().addTo(akMap);
+const hiLayer = L.layerGroup().addTo(hiMap);
+
+function connectorLatLngs(thaiCoord, usCoord){
+  let usLng = usCoord[1];
+  if(Math.abs(usLng - thaiCoord[1]) > 180){
+    usLng += usLng < thaiCoord[1] ? 360 : -360;
+  }
+  return [[thaiCoord[0], thaiCoord[1]], [usCoord[0], usLng]];
+}
+
+const THAI_CITY_PROVINCE = {
+  "Pai": "Mae Hong Son",
+  "Hua Hin": "Prachuap Khiri Khan",
+  "Pattaya": "Chonburi",
+  "Koh Samui": "Surat Thani"
+};
+
+function thaiProvinceOf(entry){
+  if(entry.thaiApprox && entry.thaiNearest) return entry.thaiNearest;
+  return THAI_CITY_PROVINCE[entry.thaiCity] || entry.thaiCity;
+}
+
+function usStateOf(entry){
+  const parts = (entry.usCity || '').split(',');
+  return parts.length > 1 ? parts[parts.length - 1].trim() : entry.usCity;
+}
+
+function countBy(entries, keyFn){
+  const counts = {};
+  entries.forEach(e=>{
+    const key = keyFn(e);
+    if(!key) return;
+    counts[key] = (counts[key] || 0) + 1;
+  });
+  return Object.entries(counts)
+    .map(([name, count])=>({ name, count }))
+    .sort((a,b)=> b.count - a.count);
+}
+
+function sliceColor(i, n){
+  const hue = Math.round((i * 360) / Math.max(n, 1));
+  return `hsl(${hue}, 52%, 48%)`;
+}
+
+function polarPoint(cx, cy, r, angle){
+  return [cx + r * Math.cos(angle), cy + r * Math.sin(angle)];
+}
+
+function drawPieChart(svgId, legendId, data){
+  const svg = document.getElementById(svgId);
+  const legend = document.getElementById(legendId);
+  svg.innerHTML = '';
+  legend.innerHTML = '';
+
+  const total = data.reduce((s,d)=> s + d.count, 0);
+  const cx = 100, cy = 100, r = 92;
+
+  if(total === 0){
+    const circle = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    circle.setAttribute('cx', cx); circle.setAttribute('cy', cy); circle.setAttribute('r', r);
+    circle.setAttribute('fill', '#EAE5D6');
+    svg.appendChild(circle);
+    return;
+  }
+
+  let angle = -Math.PI / 2;
+  data.forEach((d, i)=>{
+    const slice = (d.count / total) * Math.PI * 2;
+    const end = angle + slice;
+    const [x1, y1] = polarPoint(cx, cy, r, angle);
+    const [x2, y2] = polarPoint(cx, cy, r, end);
+    const largeArc = slice > Math.PI ? 1 : 0;
+    const color = sliceColor(i, data.length);
+    const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+    const d_ = (data.length === 1)
+      ? `M${cx},${cy-r} A${r},${r} 0 1,1 ${cx-0.01},${cy-r} Z`
+      : `M${cx},${cy} L${x1.toFixed(2)},${y1.toFixed(2)} A${r},${r} 0 ${largeArc},1 ${x2.toFixed(2)},${y2.toFixed(2)} Z`;
+    path.setAttribute('d', d_);
+    path.setAttribute('fill', color);
+    path.setAttribute('stroke', '#FBF9F3');
+    path.setAttribute('stroke-width', '1');
+    svg.appendChild(path);
+
+    const row = document.createElement('div');
+    row.className = 'legend-row';
+    const swatch = document.createElement('span');
+    swatch.className = 'legend-swatch';
+    swatch.style.background = color;
+    const name = document.createElement('span');
+    name.className = 'legend-name';
+    name.textContent = d.name;
+    const count = document.createElement('span');
+    count.className = 'legend-count';
+    count.textContent = d.count;
+    row.append(swatch, name, count);
+    legend.appendChild(row);
+
+    angle = end;
+  });
+}
+
+function renderCharts(entries){
+  const thaiCounts = countBy(entries.filter(e=>e.thaiCoord), thaiProvinceOf);
+  const usCounts = countBy(entries.filter(e=>e.usCoord), usStateOf);
+  drawPieChart('pieThai', 'legendThai', thaiCounts);
+  drawPieChart('pieUS', 'legendUS', usCounts);
+}
+
+function drawEntries(entries){
+  mainLayer.clearLayers();
+  thaiLayer.clearLayers();
+  usLayer.clearLayers();
+  akLayer.clearLayers();
+  hiLayer.clearLayers();
+
+  entries.forEach(e=>{
+    if(!e.thaiCoord || !e.usCoord) return;
+    L.polyline(connectorLatLngs(e.thaiCoord, e.usCoord), {
+      color: '#B8863F', weight: 1.4, opacity: 0.75
+    }).addTo(mainLayer);
+  });
+
+  entries.forEach(e=>{
+    if(e.thaiCoord){
+      L.marker(e.thaiCoord, { icon: thaiPinIcon })
+        .bindTooltip(e.thaiCity, { className: 'pin-tooltip', direction: 'top', offset: [0,-6] })
+        .addTo(mainLayer);
+      L.marker(e.thaiCoord, { icon: thaiPinIcon })
+        .bindTooltip(e.thaiCity, { className: 'pin-tooltip', permanent: true, direction: 'right', offset: [6,0] })
+        .addTo(thaiLayer);
+    }
+    if(e.usCoord){
+      L.marker(e.usCoord, { icon: usPinIcon })
+        .bindTooltip(e.usCity, { className: 'pin-tooltip', direction: 'top', offset: [0,-6] })
+        .addTo(mainLayer);
+      const region = regionForUSCoord(e.usCoord);
+      const targetLayer = region === 'ak' ? akLayer : region === 'hi' ? hiLayer : usLayer;
+      L.marker(e.usCoord, { icon: usPinIcon })
+        .bindTooltip(e.usCity, { className: 'pin-tooltip', permanent: (region === 'main'), direction: 'right', offset: [6,0] })
+        .addTo(targetLayer);
+    }
+  });
+}
+
+
+const THAI_UNICODE_RE = /[\u0E00-\u0E7F]/;
+
+async function translateText(text, sourceLang, targetLang){
+  const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text.slice(0,490))}&langpair=${sourceLang}|${targetLang}`;
+  const res = await fetch(url);
+  if(!res.ok) throw new Error('HTTP ' + res.status);
+  const data = await res.json();
+  if(!data || !data.responseData || typeof data.responseData.translatedText !== 'string'){
+    throw new Error('Unexpected response');
+  }
+  return data.responseData.translatedText;
+}
+
+function makeTranslateControl(originalText){
+  const isThai = THAI_UNICODE_RE.test(originalText);
+  const sourceLang = isThai ? 'th' : 'en';
+  const targetLang = isThai ? 'en' : 'th';
+
+  const wrap = document.createElement('div');
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'entry-delete';
+  btn.textContent = isThai ? t('translateToEnglishBtn') : t('translateToThaiBtn');
+
+  const out = document.createElement('div');
+  out.className = 'caption';
+  out.style.display = 'none';
+
+  let translated = null;
+  let showingTranslation = false;
+
+  btn.addEventListener('click', async ()=>{
+    if(showingTranslation){
+      out.style.display = 'none';
+      showingTranslation = false;
+      btn.textContent = isThai ? t('translateToEnglishBtn') : t('translateToThaiBtn');
+      return;
+    }
+    if(translated){
+      out.textContent = translated;
+      out.style.display = 'block';
+      showingTranslation = true;
+      btn.textContent = t('showOriginalBtn');
+      return;
+    }
+    btn.disabled = true;
+    const prevLabel = btn.textContent;
+    btn.textContent = '…';
+    try{
+      translated = await translateText(originalText, sourceLang, targetLang);
+      out.textContent = translated;
+      out.style.display = 'block';
+      showingTranslation = true;
+      btn.textContent = t('showOriginalBtn');
+    }catch(err){
+      console.error('Translation failed', err);
+      out.textContent = t('translateFailed');
+      out.style.display = 'block';
+      btn.textContent = prevLabel;
+    }
+    btn.disabled = false;
+  });
+
+  wrap.append(btn, out);
+  return wrap;
+}
+
+function renderList(entries){
+  const list = document.getElementById('list');
+  const count = document.getElementById('count');
+  count.textContent = entries.length ? `(${entries.length})` : '';
+  if(!entries.length){
+    list.innerHTML = '';
+    const p = document.createElement('p');
+    p.className = 'empty';
+    p.textContent = t('emptyState');
+    list.appendChild(p);
+    return;
+  }
+  list.innerHTML = '';
+  entries.forEach(e=>{
+    const row = document.createElement('div');
+    row.className = 'entry';
+    const route = document.createElement('div');
+    route.className = 'route';
+    const th = document.createElement('span'); th.className='th'; th.textContent = e.thaiCity;
+    const arrow = document.createElement('span'); arrow.className='arrow'; arrow.textContent='→';
+    const us = document.createElement('span'); us.className='us'; us.textContent = e.usCity;
+    route.append(th, arrow, us);
+    row.appendChild(route);
+    if(e.thaiApprox && e.thaiNearest){
+      const note = document.createElement('div');
+      note.className = 'caption';
+      note.textContent = t('pinnedNear') + e.thaiNearest;
+      row.appendChild(note);
+    }
+    if(e.caption){
+      const cap = document.createElement('div');
+      cap.className = 'caption';
+      cap.textContent = e.caption;
+      row.appendChild(cap);
+      row.appendChild(makeTranslateControl(e.caption));
+    }
+    const credit = document.createElement('div');
+    credit.className = 'caption';
+    credit.textContent = e.submitterName ? t('addedBy') + e.submitterName : t('addedAnon');
+    row.appendChild(credit);
+
+    if(isAdmin && e._key){
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'entry-delete';
+      del.textContent = t('deleteEntry');
+      del.addEventListener('click', ()=> deleteEntry(e._key));
+      row.appendChild(del);
+    }
+
+    list.appendChild(row);
+  });
+}
+
+let allEntries = [];
+let isAdmin = false;
+
+function subscribeEntries(){
+  db.ref('connections').on('value', snap=>{
+    const val = snap.val() || {};
+    allEntries = Object.entries(val)
+      .map(([key, v])=> ({ ...v, _key: key }))
+      .sort((a,b)=> (b.ts||0) - (a.ts||0));
+    drawEntries(allEntries);
+    renderList(allEntries);
+    renderCharts(allEntries);
+  }, err=>{
+    console.error('Firebase read failed', err);
+    const banner = document.getElementById('setupBanner');
+    banner.textContent = "Couldn't read the shared map: " + (err.message || err) + ". Check your Realtime Database rules.";
+    banner.style.display = 'block';
+  });
+}
+
+function init(){
+  firebaseReady = initFirebase();
+  if(firebaseReady){
+    subscribeEntries();
+    setupAdmin();
+  } else {
+    renderList([]);
+    renderCharts([]);
+  }
+}
+init();
+
+function setupAdmin(){
+  const adminToggle = document.getElementById('adminToggle');
+  const adminPanel = document.getElementById('adminPanel');
+  const signedOut = document.getElementById('adminSignedOut');
+  const signedIn = document.getElementById('adminSignedIn');
+  const adminMsg = document.getElementById('adminMsg');
+
+  adminToggle.addEventListener('click', ()=>{
+    adminPanel.style.display = (adminPanel.style.display === 'none') ? 'inline-flex' : 'none';
+  });
+
+  document.getElementById('adminSignIn').addEventListener('click', async ()=>{
+    const email = document.getElementById('adminEmail').value.trim();
+    const password = document.getElementById('adminPassword').value;
+    adminMsg.textContent = '';
+    try{
+      await auth.signInWithEmailAndPassword(email, password);
+      document.getElementById('adminPassword').value = '';
+    }catch(err){
+      adminMsg.textContent = t('adminSignInFailed') + (err.message || err);
+    }
+  });
+
+  document.getElementById('adminSignOut').addEventListener('click', ()=>{
+    auth.signOut();
+  });
+
+  auth.onAuthStateChanged(user=>{
+    isAdmin = !!user;
+    signedOut.style.display = isAdmin ? 'none' : 'block';
+    signedIn.style.display = isAdmin ? 'block' : 'none';
+    renderList(allEntries);
+  });
+}
+
+function deleteEntry(key){
+  if(!confirm(t('deleteConfirm'))) return;
+  db.ref('connections/' + key).remove().catch(err=>{
+    console.error('Delete failed', err);
+    alert(t('deleteFailed') + (err.message || err));
+  });
+}
+
+const form = document.getElementById('form');
+const msg = document.getElementById('msg');
+const submitBtn = document.getElementById('submitBtn');
+const showNameCheckbox = document.getElementById('showName');
+const remainAnonymousCheckbox = document.getElementById('remainAnonymous');
+const submitterNameInput = document.getElementById('submitterName');
+
+showNameCheckbox.addEventListener('change', ()=>{
+  if(showNameCheckbox.checked){
+    remainAnonymousCheckbox.checked = false;
+  }
+  submitterNameInput.style.display = showNameCheckbox.checked ? 'block' : 'none';
+  if(!showNameCheckbox.checked) submitterNameInput.value = '';
+});
+
+remainAnonymousCheckbox.addEventListener('change', ()=>{
+  if(remainAnonymousCheckbox.checked){
+    showNameCheckbox.checked = false;
+    submitterNameInput.style.display = 'none';
+    submitterNameInput.value = '';
+  }
+});
+
+form.addEventListener('submit', async (ev)=>{
+  ev.preventDefault();
+  msg.className = 'msg';
+  msg.textContent = '';
+
+  // Honeypot: real visitors never see or fill this field. If it has a
+  // value, silently drop the submission without any feedback.
+  if(document.getElementById('hpField').value){
+    form.reset();
+    return;
+  }
+
+  const thaiRaw = document.getElementById('thai').value;
+  const usRaw = document.getElementById('us').value;
+  const captionRaw = document.getElementById('caption').value.trim().slice(0,90);
+
+  const thaiMatch = lookup(THAI, thaiRaw);
+  const usMatch = lookup(US, usRaw);
+
+  if(!thaiMatch){
+    msg.className = 'msg error';
+    msg.textContent = t('errThaiNoMatch');
+    return;
+  }
+  if(!usRaw.includes(',')){
+    msg.className = 'msg error';
+    msg.textContent = t('errUSNoState');
+    return;
+  }
+  if(!usMatch){
+    msg.className = 'msg error';
+    msg.textContent = t('errUSNoMatch');
+    return;
+  }
+
+  const nameRaw = showNameCheckbox.checked
+    ? document.getElementById('submitterName').value.trim().slice(0, 40)
+    : '';
+
+  if(containsBlockedWord(captionRaw) || containsBlockedWord(nameRaw)){
+    msg.className = 'msg error';
+    msg.textContent = t('errBlockedWord');
+    return;
+  }
+
+  const humanAnswer = parseInt(document.getElementById('humanCheck').value, 10);
+  if(humanAnswer !== humanCheckAnswer){
+    msg.className = 'msg error';
+    msg.textContent = t('errVerification');
+    newHumanCheck();
+    return;
+  }
+
+  if(!rateLimitOk()){
+    msg.className = 'msg error';
+    msg.textContent = t('errTooSoon');
+    return;
+  }
+
+  if(!firebaseReady){
+    msg.className = 'msg error';
+    msg.textContent = t('errNoDB');
+    return;
+  }
+
+  submitBtn.disabled = true;
+  msg.textContent = t('msgAdding');
+
+  const entry = {
+    thaiCity: thaiMatch.name,
+    thaiCoord: thaiMatch.coord,
+    thaiApprox: thaiMatch.approx,
+    thaiNearest: thaiMatch.nearest || null,
+    usCity: usMatch.name,
+    usCoord: usMatch.coord,
+    caption: captionRaw,
+    submitterName: nameRaw || null,
+    ts: Date.now()
+  };
+
+  try{
+    await db.ref('connections').push(entry);
+    msg.className = 'msg ok';
+    msg.textContent = t('msgAdded');
+    form.reset();
+    submitterNameInput.style.display = 'none';
+    markSubmitted();
+    newHumanCheck();
+  }catch(err){
+    console.error('Could not save connection', err);
+    msg.className = 'msg error';
+    msg.textContent = t('errSaveFail') + (err.message || err);
+  }
+  submitBtn.disabled = false;
+});
+</script>
+</body>
+</html>
